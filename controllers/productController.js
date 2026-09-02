@@ -24,7 +24,7 @@ export async function getPublicProducts(req, res) {
   try {
     const { category } = req.query;
 
-    let sql = 'SELECT id, title, description, price, category, image_url, created_at FROM products WHERE is_visible = TRUE';
+    let sql = 'SELECT id, title, title_am, description, description_am, price, category, image_url, created_at FROM products WHERE is_visible = TRUE';
     const params = [];
 
     if (category) {
