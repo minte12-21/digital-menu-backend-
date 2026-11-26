@@ -10,8 +10,27 @@ import { publicRouter as publicProductRoutes, adminRouter as adminProductRoutes 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// ---------- CORS ----------
+// CLIENT_ORIGIN is a comma-separated list, so split it into an array
+const allowedOrigins = (process.env.CLIENT_ORIGIN || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/$/, '')) // remove spaces + trailing slash
+  .filter(Boolean);
+
+console.log('Allowed origins:', allowedOrigins);
+
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      // allow no-origin requests (curl, Postman, server-to-server)
+      if (!origin) return cb(null, true);
+      if (allowedOrigins.includes(origin)) return cb(null, true);
+      return cb(new Error('Not allowed by CORS: ' + origin));
+    },
+  })
+);
+
 // ---------- Core middleware ----------
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || '*' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -19,16 +38,14 @@ app.use(express.urlencoded({ extended: true }));
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
 // ---------- Routes ----------
-app.use('/api/admin', authRoutes);              // POST /api/admin/login
-app.use('/api/products', publicProductRoutes);   // GET  /api/products
+app.use('/api/admin', authRoutes);                  // POST /api/admin/login
+app.use('/api/products', publicProductRoutes);      // GET  /api/products
 app.use('/api/admin/products', adminProductRoutes); // admin CRUD + toggle
 
 // ---------- 404 fallback ----------
 app.use((req, res) => res.status(404).json({ message: 'Route not found.' }));
 
 // ---------- Centralized error handler ----------
-// Catches multer errors (e.g. file too large, bad file type) and
-// anything else that reaches next(err).
 app.use((err, req, res, next) => {
   console.error('Unhandled error:', err);
   const status = err.status || 400;
