@@ -1,16 +1,8 @@
 -- ============================================================
 -- Hotel & Restaurant App — MySQL Schema
+-- Select your database first (e.g. digitalmenu), then import.
 -- ============================================================
 
-CREATE DATABASE IF NOT EXISTS hotel_restaurant_db
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-USE hotel_restaurant_db;
-
--- ------------------------------------------------------------
--- Admins — kept minimal on purpose. One row per staff login.
--- Passwords are stored as bcrypt hashes, never plain text.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS admins (
   id            INT AUTO_INCREMENT PRIMARY KEY,
   username      VARCHAR(100) NOT NULL UNIQUE,
@@ -18,16 +10,12 @@ CREATE TABLE IF NOT EXISTS admins (
   created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- ------------------------------------------------------------
--- Products — menu items / rooms / services. image_url stores
--- the Cloudinary secure_url; image_public_id is kept so we can
--- delete/replace the asset on Cloudinary later without another
--- lookup. is_visible is the hide/view toggle the admin controls.
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS products (
   id               INT AUTO_INCREMENT PRIMARY KEY,
   title            VARCHAR(150) NOT NULL,
+  title_am         VARCHAR(150) NULL,
   description      TEXT,
+  description_am   TEXT NULL,
   price            DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
   category         VARCHAR(60) NOT NULL DEFAULT 'General',
   image_url        VARCHAR(500) NOT NULL,
@@ -40,19 +28,7 @@ CREATE TABLE IF NOT EXISTS products (
   INDEX idx_category (category)
 );
 
--- ------------------------------------------------------------
--- Seed an admin user for local development.
--- Username: admin   Password: ChangeMe123!
--- (hash below corresponds to that password — replace before
--- deploying to production; see server/scripts/createAdmin.js)
--- ------------------------------------------------------------
--- INSERT INTO admins (username, password_hash) VALUES
---   ('admin', '$2b$10$replace.with.a.real.bcrypt.hash.......................');
-
--- ------------------------------------------------------------
--- A few sample products so the menu isn't empty on first run.
--- ------------------------------------------------------------
-INSERT INTO products (title, description, price, category, image_url, image_public_id, is_visible) VALUES
-  ('Grilled Tibs Platter', 'Pan-seared beef, rosemary, onion, served with rice or injera.', 400.00, 'Lunch', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', 'sample', TRUE),
-  ('Doro Wat', 'Traditional chicken stew, berbere, hard-boiled egg, injera.', 440.00, 'Dinner', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', 'sample', TRUE),
-  ('Origin Pour-Over', 'Single-origin coffee, hand-poured to order.', 150.00, 'Drinks', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', 'sample', FALSE);
+INSERT INTO products (title, title_am, description, description_am, price, category, image_url, image_public_id, is_visible) VALUES
+  ('Grilled Tibs Platter', 'የጥብስ ሳህን', 'Pan-seared beef, rosemary, onion, served with rice or injera.', 'በድስት የተጠበሰ የበሬ ሥጋ ከሮዝመሪና ሽንኩርት ጋር፣ ከሩዝ ወይም ከእንጀራ ጋር ይቀርባል።', 400.00, 'Lunch', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', 'sample', TRUE),
+  ('Doro Wat', 'ዶሮ ወጥ', 'Traditional chicken stew, berbere, hard-boiled egg, injera.', 'ባህላዊ የዶሮ ወጥ በበርበሬ፣ በተቀቀለ እንቁላልና በእንጀራ።', 440.00, 'Dinner', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', 'sample', TRUE),
+  ('Origin Pour-Over', 'የኦሪጅን ቡና', 'Single-origin coffee, hand-poured to order.', 'ከአንድ ምንጭ የተገኘ ቡና፣ በትዕዛዝ በእጅ የሚጠመቅ።', 150.00, 'Drinks', 'https://res.cloudinary.com/demo/image/upload/sample.jpg', 'sample', FALSE);

@@ -16,6 +16,13 @@ function uploadBufferToCloudinary(buffer) {
   });
 }
 
+// Trims an optional text field; returns null when empty or missing.
+function cleanOptional(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
 // ------------------------------------------------------------
 // GET /api/products
 // Public route — only ever returns visible products.
@@ -24,7 +31,8 @@ export async function getPublicProducts(req, res) {
   try {
     const { category } = req.query;
 
-    let sql = 'SELECT id, title, title_am, description, description_am, price, category, image_url, created_at FROM products WHERE is_visible = TRUE';
+    let sql =
+      'SELECT id, title, title_am, description, description_am, price, category, image_url, created_at FROM products WHERE is_visible = TRUE';
     const params = [];
 
     if (category) {
@@ -60,14 +68,16 @@ export async function getAllProductsAdmin(req, res) {
 
 // ------------------------------------------------------------
 // POST /api/admin/products
-// Admin route — creates a new product. Expects multipart/form-data
-// with fields: title, description, price, category, and an "image" file.
+// multipart/form-data: title, title_am, description, description_am,
+// price, category, and an "image" file.
 // ------------------------------------------------------------
 export async function createProduct(req, res) {
   try {
     const { title, description = '', price, category = 'General' } = req.body;
+    const titleAm = cleanOptional(req.body.title_am);
+    const descriptionAm = cleanOptional(req.body.description_am);
 
-    if (!title || price === undefined) {
+    if (!title || !title.trim() || price === undefined) {
       return res.status(400).json({ message: 'Title and price are required.' });
     }
     if (!req.file) {
@@ -82,9 +92,19 @@ export async function createProduct(req, res) {
     const uploadResult = await uploadBufferToCloudinary(req.file.buffer);
 
     const [result] = await pool.query(
-      `INSERT INTO products (title, description, price, category, image_url, image_public_id, is_visible)
-       VALUES (?, ?, ?, ?, ?, ?, TRUE)`,
-      [title, description, numericPrice, category, uploadResult.secure_url, uploadResult.public_id]
+      `INSERT INTO products
+         (title, title_am, description, description_am, price, category, image_url, image_public_id, is_visible)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
+      [
+        title.trim(),
+        titleAm,
+        description,
+        descriptionAm,
+        numericPrice,
+        category,
+        uploadResult.secure_url,
+        uploadResult.public_id,
+      ]
     );
 
     const [rows] = await pool.query('SELECT * FROM products WHERE id = ?', [result.insertId]);
@@ -97,8 +117,7 @@ export async function createProduct(req, res) {
 
 // ------------------------------------------------------------
 // PUT /api/admin/products/:id
-// Admin route — edits title/description/price/category, and
-// optionally replaces the image if a new file is sent.
+// Edits text fields (English + Amharic) and optionally replaces the image.
 // ------------------------------------------------------------
 export async function updateProduct(req, res) {
   try {
@@ -111,38 +130,57 @@ export async function updateProduct(req, res) {
       return res.status(404).json({ message: 'Product not found.' });
     }
 
+    const updated = {
+      title: title ?? existing.title,
+      title_am:
+        req.body.title_am !== undefined ? cleanOptional(req.body.title_am) : existing.title_am,
+      description: description ?? existing.description,
+      description_am:
+        req.body.description_am !== undefined
+          ? cleanOptional(req.body.description_am)
+          : existing.description_am,
+      price: price !== undefined ? Number(price) : existing.price,
+      category: category ?? existing.category,
+    };
+
+    // Validate BEFORE touching Cloudinary so a bad request never
+    // uploads a new image or deletes the old one.
+    if (!String(updated.title).trim()) {
+      return res.status(400).json({ message: 'Title is required.' });
+    }
+    if (Number.isNaN(updated.price) || updated.price < 0) {
+      return res.status(400).json({ message: 'Price must be a valid non-negative number.' });
+    }
+
     let imageUrl = existing.image_url;
     let imagePublicId = existing.image_public_id;
 
-    // Only touch Cloudinary if a new image file was actually sent.
     if (req.file) {
       const uploadResult = await uploadBufferToCloudinary(req.file.buffer);
       imageUrl = uploadResult.secure_url;
       imagePublicId = uploadResult.public_id;
 
-      // Best-effort cleanup of the old asset; don't fail the request
-      // if this errors, since the product record is still valid.
       cloudinary.uploader.destroy(existing.image_public_id).catch((err) =>
         console.warn('Cloudinary cleanup warning:', err.message)
       );
     }
 
-    const updated = {
-      title: title ?? existing.title,
-      description: description ?? existing.description,
-      price: price !== undefined ? Number(price) : existing.price,
-      category: category ?? existing.category,
-    };
-
-    if (Number.isNaN(updated.price) || updated.price < 0) {
-      return res.status(400).json({ message: 'Price must be a valid non-negative number.' });
-    }
-
     await pool.query(
       `UPDATE products
-       SET title = ?, description = ?, price = ?, category = ?, image_url = ?, image_public_id = ?
+       SET title = ?, title_am = ?, description = ?, description_am = ?,
+           price = ?, category = ?, image_url = ?, image_public_id = ?
        WHERE id = ?`,
-      [updated.title, updated.description, updated.price, updated.category, imageUrl, imagePublicId, id]
+      [
+        String(updated.title).trim(),
+        updated.title_am,
+        updated.description,
+        updated.description_am,
+        updated.price,
+        updated.category,
+        imageUrl,
+        imagePublicId,
+        id,
+      ]
     );
 
     const [rows] = await pool.query('SELECT * FROM products WHERE id = ?', [id]);
@@ -155,8 +193,7 @@ export async function updateProduct(req, res) {
 
 // ------------------------------------------------------------
 // PATCH /api/admin/products/:id/toggle
-// Admin route — flips is_visible without touching anything else.
-// This is the "Hide / View" switch on the dashboard.
+// Flips is_visible — the "Visible / Hidden" switch on the dashboard.
 // ------------------------------------------------------------
 export async function toggleVisibility(req, res) {
   try {
@@ -180,7 +217,6 @@ export async function toggleVisibility(req, res) {
 
 // ------------------------------------------------------------
 // DELETE /api/admin/products/:id
-// Admin route — permanently deletes a product and its Cloudinary asset.
 // ------------------------------------------------------------
 export async function deleteProduct(req, res) {
   try {
